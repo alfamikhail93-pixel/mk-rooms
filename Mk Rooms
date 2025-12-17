@@ -1,1 +1,267 @@
-ready for deploy
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MK ROOMS | Secure P2P Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap');
+        body { font-family: 'Space Grotesk', sans-serif; background-color: #050505; color: #e2e8f0; margin: 0; }
+        .mk-gradient { background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%); }
+        .mk-glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .input-glow:focus { box-shadow: 0 0 20px rgba(99, 102, 241, 0.15); border-color: rgba(99, 102, 241, 0.4); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        @keyframes pulse-custom { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        .animate-pulse-slow { animation: pulse-custom 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- AUTHENTICATION LAYER -->
+    <div id="auth-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-[#050505]">
+        <div class="w-full max-w-md text-center">
+            <div class="inline-flex items-center justify-center w-20 h-20 mk-gradient rounded-3xl mb-8 shadow-2xl">
+                <span class="text-3xl font-bold text-white tracking-tighter">MK</span>
+            </div>
+            
+            <div class="mk-glass rounded-[2.5rem] p-10 shadow-2xl border border-white/10">
+                <h1 id="auth-title" class="text-3xl font-bold text-white uppercase tracking-tight mb-2">Registry</h1>
+                <p id="auth-subtitle" class="text-slate-500 text-[10px] uppercase tracking-[0.3em] mb-8 font-bold">Secure Local Identity</p>
+                
+                <div class="space-y-4">
+                    <input id="user-handle" type="text" placeholder="Enter unique handle..." 
+                        class="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 focus:outline-none input-glow transition-all text-white font-medium text-center">
+                    
+                    <button id="main-auth-btn" class="w-full mk-gradient text-white font-bold py-5 rounded-2xl active:scale-[0.98] transition-all uppercase tracking-widest shadow-xl">
+                        Continue
+                    </button>
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-white/5 flex flex-col gap-3">
+                    <p id="toggle-text" class="text-[10px] text-slate-600 uppercase font-bold">Already used this device?</p>
+                    <button id="toggle-auth-mode" class="text-indigo-400 text-xs font-bold hover:underline uppercase tracking-widest">Switch to Login</button>
+                </div>
+                
+                <p id="auth-error" class="mt-4 text-red-400 text-[10px] font-bold uppercase hidden"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div id="app-container" class="hidden h-full flex flex-col">
+        
+        <!-- DASHBOARD / SEARCH -->
+        <div id="setup-screen" class="flex-1 flex items-center justify-center p-6">
+            <div class="w-full max-w-sm">
+                <div class="text-center mb-12">
+                    <h1 class="text-5xl font-bold tracking-tighter text-white mb-4">MK ROOMS</h1>
+                    <div class="inline-block px-4 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20">
+                        <span class="text-[10px] text-indigo-400 font-bold uppercase tracking-[0.2em]">Live ID: <span id="display-my-id" class="text-white"></span></span>
+                    </div>
+                </div>
+
+                <div class="mk-glass rounded-[2rem] p-8 space-y-8 border border-white/10 shadow-2xl">
+                    <div class="text-center group cursor-pointer" onclick="copyId()">
+                        <p class="text-[10px] uppercase text-slate-500 font-bold mb-3 tracking-widest group-hover:text-indigo-400 transition-colors">Your Peer Identity</p>
+                        <div class="bg-white/5 py-4 rounded-2xl border border-white/10 group-active:bg-white/10 transition-colors">
+                            <code id="my-id-label" class="text-indigo-400 font-mono text-xl font-bold tracking-widest">---</code>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4 pt-4 border-t border-white/5">
+                        <input id="friend-id" type="text" placeholder="Enter friend's handle..." 
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 focus:outline-none text-white text-center">
+                        <button id="connect-btn" class="w-full mk-gradient text-white font-bold py-5 rounded-2xl shadow-xl uppercase tracking-widest">Connect Peer</button>
+                    </div>
+                </div>
+                <p class="mt-8 text-center text-[10px] text-slate-600 font-bold uppercase tracking-[0.4em] animate-pulse-slow">Secure Signal Active</p>
+            </div>
+        </div>
+
+        <!-- ACTIVE CHAT INTERFACE -->
+        <main id="chat-screen" class="hidden flex flex-col h-full w-full max-w-4xl mx-auto bg-[#080808]">
+            <header class="p-6 flex justify-between items-center border-b border-white/5 bg-[#050505]">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 mk-gradient rounded-2xl flex items-center justify-center font-bold text-white shadow-lg">MK</div>
+                    <div>
+                        <h2 id="chat-title" class="font-bold text-white text-sm tracking-widest uppercase">Room</h2>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                            <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">End-to-End P2P</span>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="location.reload()" class="p-3 bg-white/5 rounded-xl text-slate-400 hover:text-red-400 transition-colors">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+                </button>
+            </header>
+
+            <div id="messages" class="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar"></div>
+
+            <div id="typing-indicator" class="px-8 py-2 hidden">
+                <div class="text-[9px] text-indigo-400 font-bold uppercase italic tracking-widest animate-pulse">Peer is typing...</div>
+            </div>
+
+            <footer class="p-6 bg-[#050505]">
+                <form id="send-form" class="flex gap-3 bg-white/5 p-2 rounded-3xl border border-white/10 shadow-2xl">
+                    <input id="message-input" type="text" placeholder="Write a message..." autocomplete="off" class="flex-1 bg-transparent px-4 py-3 focus:outline-none text-white">
+                    <button type="submit" class="w-12 h-12 mk-gradient rounded-2xl flex items-center justify-center text-white shadow-lg">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    </button>
+                </form>
+            </footer>
+        </main>
+    </div>
+
+    <script type="module">
+        // --- LOCAL STORAGE (INDEXED DB) ---
+        const DB_NAME = "MK_VAULT";
+        const initDB = () => new Promise(res => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = e => e.target.result.createObjectStore("registry", { keyPath: "handle" });
+            req.onsuccess = e => res(e.target.result);
+        });
+
+        const registerLocal = async (handle) => {
+            const db = await initDB();
+            return new Promise(res => {
+                const tx = db.transaction("registry", "readwrite");
+                const req = tx.objectStore("registry").add({ handle, date: Date.now() });
+                req.onsuccess = () => res(true);
+                req.onerror = () => res(false);
+            });
+        };
+
+        const loginLocal = async (handle) => {
+            const db = await initDB();
+            return new Promise(res => {
+                const req = db.transaction("registry").objectStore("registry").get(handle);
+                req.onsuccess = () => res(req.result);
+            });
+        };
+
+        // --- APP LOGIC ---
+        let peer, conn, myId = "", isRegisterMode = true;
+        const ui = {
+            auth: document.getElementById('auth-screen'),
+            app: document.getElementById('app-container'),
+            handle: document.getElementById('user-handle'),
+            authBtn: document.getElementById('main-auth-btn'),
+            toggle: document.getElementById('toggle-auth-mode'),
+            error: document.getElementById('auth-error'),
+            setup: document.getElementById('setup-screen'),
+            chat: document.getElementById('chat-screen'),
+            msgList: document.getElementById('messages'),
+            input: document.getElementById('message-input'),
+            form: document.getElementById('send-form')
+        };
+
+        ui.toggle.onclick = () => {
+            isRegisterMode = !isRegisterMode;
+            document.getElementById('auth-title').innerText = isRegisterMode ? "Registry" : "Login";
+            ui.authBtn.innerText = isRegisterMode ? "Continue" : "Login";
+            ui.toggle.innerText = isRegisterMode ? "Switch to Login" : "Switch to Registry";
+            ui.error.classList.add('hidden');
+        };
+
+        ui.authBtn.onclick = async () => {
+            const h = ui.handle.value.trim().toLowerCase();
+            if(h.length < 3) return alert("Handle must be 3+ characters");
+
+            ui.authBtn.disabled = true;
+            ui.authBtn.innerText = "Processing...";
+
+            if(isRegisterMode) {
+                if(await registerLocal(h)) initConnection(h);
+                else { ui.error.innerText = "Handle taken on this device"; ui.error.classList.remove('hidden'); }
+            } else {
+                if(await loginLocal(h)) initConnection(h);
+                else { ui.error.innerText = "Handle not found"; ui.error.classList.remove('hidden'); }
+            }
+            ui.authBtn.disabled = false;
+        };
+
+        function initConnection(handle) {
+            myId = handle;
+            peer = new Peer(handle);
+            
+            peer.on('open', id => {
+                ui.auth.classList.add('hidden');
+                ui.app.classList.remove('hidden');
+                document.getElementById('display-my-id').innerText = id;
+                document.getElementById('my-id-label').innerText = id;
+            });
+
+            peer.on('connection', c => {
+                conn = c;
+                setupChatUI();
+            });
+
+            peer.on('error', e => {
+                if(e.type === 'unavailable-id') alert("ID already active elsewhere.");
+                else console.error(e);
+            });
+        }
+
+        document.getElementById('connect-btn').onclick = () => {
+            const target = document.getElementById('friend-id').value.trim().toLowerCase();
+            if(target && target !== myId) {
+                conn = peer.connect(target);
+                setupChatUI();
+            }
+        };
+
+        function setupChatUI() {
+            conn.on('open', () => {
+                ui.setup.classList.add('hidden');
+                ui.chat.classList.remove('hidden');
+                document.getElementById('chat-title').innerText = conn.peer;
+                
+                conn.on('data', data => {
+                    if(data === 'T_ON') document.getElementById('typing-indicator').classList.remove('hidden');
+                    else if(data === 'T_OFF') document.getElementById('typing-indicator').classList.add('hidden');
+                    else {
+                        appendMsg(data, 'f');
+                        document.getElementById('typing-indicator').classList.add('hidden');
+                    }
+                });
+            });
+        }
+
+        ui.form.onsubmit = e => {
+            e.preventDefault();
+            const val = ui.input.value.trim();
+            if(val && conn?.open) {
+                conn.send(val);
+                appendMsg(val, 'm');
+                ui.input.value = "";
+                conn.send('T_OFF');
+            }
+        };
+
+        ui.input.oninput = () => { if(conn?.open) conn.send('T_ON'); };
+
+        function appendMsg(t, s) {
+            const d = document.createElement('div');
+            d.className = `flex ${s === 'm' ? 'justify-end' : 'justify-start'}`;
+            d.innerHTML = `
+                <div class="max-w-[80%] px-5 py-3 rounded-[1.5rem] text-sm shadow-xl ${s === 'm' ? 'mk-gradient text-white rounded-br-none' : 'bg-white/10 text-slate-100 rounded-bl-none border border-white/5'}">
+                    ${t}
+                </div>
+            `;
+            ui.msgList.appendChild(d);
+            ui.msgList.scrollTop = ui.msgList.scrollHeight;
+        }
+
+        window.copyId = () => {
+            const el = document.createElement('textarea');
+            el.value = myId; document.body.appendChild(el);
+            el.select(); document.execCommand('copy');
+            document.body.removeChild(el);
+            alert("Handle Copied!");
+        };
+    </script>
+</body>
+</html>
